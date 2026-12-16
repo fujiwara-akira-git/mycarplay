@@ -1,0 +1,48 @@
+# Mac がなくても、GitHub の macOS ランナーで GlassCam のビルドが通るかを確かめる。
+# 署名なし・シミュレーター向けのビルドなので、実機には入れられない。
+name: GlassCam build
+
+on:
+  push:
+    paths:
+      - "glasscam/**"
+      - ".github/workflows/glasscam.yml"
+  pull_request:
+    paths:
+      - "glasscam/**"
+      - ".github/workflows/glasscam.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: glasscam
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Build for iOS Simulator
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project GlassCam.xcodeproj \
+            -scheme GlassCam \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO

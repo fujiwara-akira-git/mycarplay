@@ -1,0 +1,39 @@
+# XcodeGen の定義ファイル。`xcodegen generate` で GlassCam.xcodeproj を作る。
+name: GlassCam
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "17.2"
+  createIntermediateGroups: true
+packages:
+  MetaWearablesDAT:
+    url: https://github.com/facebook/meta-wearables-dat-ios
+    exactVersion: 1.1.1
+targets:
+  GlassCam:
+    type: application
+    platform: iOS
+    sources:
+      - path: GlassCam
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.glasscam   # 自分のものに変える
+        DEVELOPMENT_TEAM: ""                              # Apple の Team ID(10桁)を入れる
+        CODE_SIGN_STYLE: Automatic
+        INFOPLIST_FILE: Support/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Support/GlassCam.entitlements
+        SWIFT_VERSION: "6.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        # Developer Mode では空のままでよい。リリースチャネルで配るときに
+        # Wearables Developer Center の値を入れる。
+        META_APP_ID: ""
+        CLIENT_TOKEN: ""
+    dependencies:
+      - package: MetaWearablesDAT
+        product: MWDATCore
+      - package: MetaWearablesDAT
+        product: MWDATCamera
+      - package: MetaWearablesDAT
+        product: MWDATMockDevice
