@@ -1,0 +1,7 @@
+DashcamTransfer.xcodeproj/
+DerivedData/
+build/
+xcuserdata/
+.build/
+.swiftpm/
+.DS_Store

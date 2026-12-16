@@ -1,0 +1,73 @@
+# ドラレコ転送アプリ(dashcam/)を GitHub の macOS ランナーで確かめる。
+#   1. 通信部分 DashcamKit のテスト(模擬ドラレコ tools/mock_er20.py を立てて、一覧とダウンロードまで)
+#   2. アプリをシミュレーター向けに署名なしでビルド
+name: Dashcam build
+
+on:
+  push:
+    paths:
+      - "dashcam/**"
+      - "tools/mock_er20.py"
+      - ".github/workflows/dashcam.yml"
+  pull_request:
+    paths:
+      - "dashcam/**"
+      - "tools/mock_er20.py"
+      - ".github/workflows/dashcam.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Start mock ER20 (AIT)
+        run: |
+          python3 tools/mock_er20.py --port 8080 > mock_ait.log 2>&1 &
+          python3 tools/mock_er20.py --port 8081 --kind novatek > mock_nvt.log 2>&1 &
+          sleep 2
+          curl -sf "http://127.0.0.1:8080/cgi-bin/Config.cgi?action=get&property=status"
+
+      - name: Test DashcamKit against AIT mock
+        working-directory: dashcam/DashcamKit
+        env:
+          DASHCAM_MOCK: 127.0.0.1:8080
+        run: swift test
+
+      - name: Test DashcamKit against Novatek mock
+        working-directory: dashcam/DashcamKit
+        env:
+          DASHCAM_MOCK: 127.0.0.1:8081
+        run: swift test --filter mockDetectListDownload
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate project
+        working-directory: dashcam
+        run: xcodegen generate
+
+      - name: Build for iOS Simulator
+        working-directory: dashcam
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project DashcamTransfer.xcodeproj \
+            -scheme DashcamTransfer \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Mock server logs
+        if: always()
+        run: tail -n 50 mock_ait.log mock_nvt.log || true
