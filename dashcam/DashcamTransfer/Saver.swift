@@ -76,8 +76,15 @@ enum Saver {
     let fm = FileManager.default
     let dir = filesDirectory(for: folder)
     try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-    let dest = dir.appendingPathComponent(file.lastPathComponent)
-    if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
+    // 同名があっても消さず、「名前 2.MP4」のように別名で置く。
+    let base = file.deletingPathExtension().lastPathComponent
+    let ext = file.pathExtension
+    var dest = dir.appendingPathComponent(file.lastPathComponent)
+    var n = 2
+    while fm.fileExists(atPath: dest.path) {
+      dest = dir.appendingPathComponent("\(base) \(n)").appendingPathExtension(ext)
+      n += 1
+    }
     try fm.moveItem(at: file, to: dest)
   }
 }

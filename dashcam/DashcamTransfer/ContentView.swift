@@ -101,7 +101,7 @@ private struct FileListView: View {
           ContentUnavailableView("ファイルがありません", systemImage: "film")
         }
       }
-      .refreshable { await model.reload() }
+      .refreshable { await model.reload() }  // 転送中は reload 側で何もしない
     }
     .onChange(of: model.category) {
       model.selection = []

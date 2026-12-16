@@ -4,6 +4,8 @@ public enum DashcamError: LocalizedError, Sendable {
   case notFound(tried: [String])
   case http(Int)
   case badURL(String)
+  case badResponse(String)
+  case busy
 
   public var errorDescription: String? {
     switch self {
@@ -12,6 +14,8 @@ public enum DashcamError: LocalizedError, Sendable {
         + "iPhone が ER20 の Wi-Fi につながっているか確認してください。"
     case .http(let code): "ドラレコが HTTP \(code) を返しました。"
     case .badURL(let s): "URL を作れません: \(s)"
+    case .badResponse(let s): "ドラレコの応答が一覧の形ではありません: \(s)"
+    case .busy: "別のダウンロードが進行中です。"
     }
   }
 }
@@ -100,9 +104,10 @@ public struct DashcamClient: Sendable, Hashable {
       files = try await listAIT(category, pageSize: pageSize, maxFiles: maxFiles)
     case .novatek:
       let data = try await get("/?custom=1&cmd=3015")
+      try Self.requireXML(data, root: "LIST")
       files = NovatekParser.parseFileList(data).filter { $0.category == category }
     }
-    return files.sorted { $0.sortKey > $1.sortKey }
+    return Array(files.sorted { $0.sortKey > $1.sortKey }.prefix(maxFiles))
   }
 
   private func listAIT(_ category: FileCategory, pageSize: Int, maxFiles: Int) async throws
@@ -114,14 +119,24 @@ public struct DashcamClient: Sendable, Hashable {
     while all.count < maxFiles {
       let data = try await get(
         "/cgi-bin/Config.cgi?action=dir&property=\(category.rawValue)&format=all&count=\(pageSize)&from=\(from)")
+      try Self.requireXML(data, root: "DCIM")
       let page = AITParser.parseDir(data, category: category)
       let fresh = page.filter { seen.insert($0.path).inserted }
-      all += fresh
+      all += fresh.prefix(maxFiles - all.count)
       // from を無視して同じものを返すカメラがあるので、新しいものがなければ止める。
       if page.count < pageSize || fresh.isEmpty { break }
       from += page.count
     }
     return all
+  }
+
+  /// 一覧の応答が XML でなければ(カメラ側のエラー文など)空の一覧とみなさずエラーにする。
+  static func requireXML(_ data: Data, root: String) throws {
+    let text = String(decoding: data.prefix(4096), as: UTF8.self)
+    guard text.range(of: "<\(root)", options: .caseInsensitive) != nil else {
+      throw DashcamError.badResponse(
+        String(text.prefix(80)).replacingOccurrences(of: "\n", with: " "))
+    }
   }
 
   // MARK: - ダウンロード

@@ -43,6 +43,8 @@ final class TransferModel {
 
   @ObservationIgnored private let defaults = UserDefaults.standard
   @ObservationIgnored private var transferTask: Task<Void, Never>?
+  /// 一番新しい reload の番号。古い reload の結果は捨てる。
+  @ObservationIgnored private var reloadGeneration = 0
 
   private enum Keys {
     static let destination = "destination"
@@ -91,16 +93,22 @@ final class TransferModel {
   // MARK: - 一覧
 
   func reload() async {
-    guard let client else { return }
+    // 転送中はドラレコに別の要求を送らない(1 本しかさばけないカメラがあるため)
+    guard let client, !isTransferring else { return }
+    reloadGeneration += 1
+    let generation = reloadGeneration
     isLoading = true
-    defer { isLoading = false }
+    defer { if generation == reloadGeneration { isLoading = false } }
     do {
       let list = try await client.list(category)
+      guard generation == reloadGeneration else { return }
       files = list
       selection.formIntersection(list.map(\.id))
       if list.isEmpty { message = "\(category.label)のファイルはありません" }
     } catch {
+      guard generation == reloadGeneration else { return }
       files = []
+      selection = []
       message = "一覧を取得できません: \(error.localizedDescription)"
     }
   }
@@ -139,7 +147,9 @@ final class TransferModel {
     totalCount = targets.count
     UIApplication.shared.isIdleTimerDisabled = true  // 転送中に画面が消えて止まらないように
 
+    let staging = Saver.downloadsDirectory.appendingPathComponent(UUID().uuidString)
     transferTask = Task {
+      defer { try? FileManager.default.removeItem(at: staging) }
       var savedToFilesInstead = 0
       var failed: [String] = []
       for file in targets {
@@ -148,7 +158,7 @@ final class TransferModel {
         currentReceived = 0
         currentExpected = file.size ?? 0
         do {
-          let tmp = Saver.downloadsDirectory.appendingPathComponent(file.name)
+          let tmp = staging.appendingPathComponent(file.name)
           let url = try client.downloadURL(for: file)
           let downloaded = try await FileDownloader().download(from: url, to: tmp) { got, expected in
             Task { @MainActor in self.updateProgress(got, expected) }
@@ -195,6 +205,5 @@ final class TransferModel {
     currentName = ""
     transferTask = nil
     UIApplication.shared.isIdleTimerDisabled = false
-    try? FileManager.default.removeItem(at: Saver.downloadsDirectory)
   }
 }

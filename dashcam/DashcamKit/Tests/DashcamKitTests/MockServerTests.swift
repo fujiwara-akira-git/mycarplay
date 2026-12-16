@@ -37,11 +37,12 @@ func mockDetectListDownload() async throws {
 @Test(.enabled(if: mockHost != nil))
 func mockMissingFileIs404() async throws {
   let host = try #require(mockHost)
-  let client = DashcamClient(host: host, kind: .ait)
+  // AIT / Novatek どちらの模擬サーバーでも、ないファイルは 404 になること
+  let client = try await DashcamClient.detect(hosts: [host], timeout: 2)
   let dest = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   await #expect(throws: DashcamError.self) {
     _ = try await FileDownloader().download(
-      from: try client.downloadURL(for: DashcamFile(path: "/SD/none.MP4", category: .normal)),
+      from: try client.downloadURL(for: DashcamFile(path: client.kind == .ait ? "/SD/none.MP4" : "/CARDV/MOVIE/none.MP4", category: .normal)),
       to: dest)
   }
 }
@@ -51,4 +52,12 @@ private final class ProgressBox: @unchecked Sendable {
   private var v: Int64 = 0
   func set(_ x: Int64) { lock.withLock { v = x } }
   var value: Int64 { lock.withLock { v } }
+}
+
+@Test(.enabled(if: mockHost != nil))
+func mockListRespectsMaxFiles() async throws {
+  let host = try #require(mockHost)
+  let client = try await DashcamClient.detect(hosts: [host], timeout: 2)
+  let files = try await client.list(.normal, pageSize: 4, maxFiles: 6)
+  #expect(files.count == 6)
 }

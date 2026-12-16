@@ -48,7 +48,7 @@ jobs:
         working-directory: dashcam/DashcamKit
         env:
           DASHCAM_MOCK: 127.0.0.1:8081
-        run: swift test --filter mockDetectListDownload
+        run: swift test
 
       - name: Install XcodeGen
         run: brew install xcodegen

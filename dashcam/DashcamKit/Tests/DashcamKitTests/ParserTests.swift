@@ -10,6 +10,7 @@ import Testing
   #expect(AITParser.isOK(Data("0\nOK\n".utf8)))
   #expect(AITParser.isOK(Data("0\r\nOK\r\nCamera.Preview.MJPEG.status.record=Recording\r\n".utf8)))
   #expect(!AITParser.isOK(Data("<html>404 Not Found</html>".utf8)))
+  #expect(!AITParser.isOK(Data("723\nOK\n".utf8)))  // 0 以外はエラー
 }
 
 @Test func aitProperties() {
@@ -97,4 +98,13 @@ import Testing
 
 @Test func pathGetsLeadingSlash() {
   #expect(DashcamFile(path: "SD/x.MP4", category: .normal).path == "/SD/x.MP4")
+}
+
+@Test func listResponseMustBeXML() {
+  #expect(throws: DashcamError.self) {
+    try DashcamClient.requireXML(Data("723\nUnknown property\n".utf8), root: "DCIM")
+  }
+  #expect(throws: Never.self) {
+    try DashcamClient.requireXML(Data("<?xml version=\"1.0\"?>\n<DCIM>\n</DCIM>".utf8), root: "DCIM")
+  }
 }

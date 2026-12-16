@@ -91,7 +91,8 @@ public enum AITParser {
     let lines = String(decoding: data, as: UTF8.self)
       .split(whereSeparator: \.isNewline)
       .map { $0.trimmingCharacters(in: .whitespaces) }
-    return lines.prefix(3).contains("OK")
+      .filter { !$0.isEmpty }
+    return lines.count >= 2 && lines[0] == "0" && lines[1] == "OK"
   }
 
   /// action=get の応答の "キー=値" 行を辞書にする。
